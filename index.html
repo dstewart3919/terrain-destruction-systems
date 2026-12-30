@@ -1,39 +1,85 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"><title>Terrain Destruction Systems</title>
-<style>body{margin:0;background:#1a2a1a;color:#eee;font-family:system-ui;overflow:hidden}canvas{display:block}#ui{position:absolute;top:12px;left:12px;background:rgba(0,0,0,.6);padding:8px 12px;border-radius:8px}button{background:#2a3a2a;color:#fff;border:1px solid #453;padding:6px 12px;border-radius:4px;cursor:pointer}</style></head>
-<body><div id="ui"><button id="regen">Regenerate</button></div><canvas id="c"></canvas>
-<script>
-const c=document.getElementById('c'),ctx=c.getContext('2d');
-function resize(){c.width=innerWidth;c.height=innerHeight;draw()}window.onresize=resize;
-function draw(){
-  // sky
-  ctx.fillStyle='#4a6a8a';ctx.fillRect(0,0,c.width,c.height*0.4);
-  // terrain
-  ctx.fillStyle='#3a5a2a';
-  ctx.beginPath();
-  ctx.moveTo(0,c.height*0.5);
-  for(let x=0;x<c.width;x+=10){
-    const h=c.height*0.45+Math.sin(x*0.01)*40+Math.random()*10;
-    ctx.lineTo(x,h);
-  }
-  ctx.lineTo(c.width,c.height);ctx.lineTo(0,c.height);ctx.fill();
-  // craters / destruction
-  for(let i=0;i<8;i++){
-    const x=Math.random()*c.width;
-    const y=c.height*0.55+Math.random()*c.height*0.3;
-    const r=Math.random()*60+20;
-    const g=ctx.createRadialGradient(x,y,r*0.2,x,y,r);
-    g.addColorStop(0,'#2a1a0a');
-    g.addColorStop(0.6,'#4a3a1a');
-    g.addColorStop(1,'rgba(58,90,42,0)');
-    ctx.fillStyle=g;
-    ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
-    // debris
-    for(let d=0;d<6;d++){
-      ctx.fillStyle='#3a2a1a';
-      ctx.fillRect(x+Math.random()*r*2-r,y+Math.random()*r*1.5-r*0.5,Math.random()*8+2,Math.random()*8+2);
-    }
-  }
-}
-document.getElementById('regen').onclick=draw;c.onclick=draw;resize();
-</script></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Terrain Destruction System</title>
+<meta name="claude:search" content="Terrain Destruction System is a 3D sandbox for making realistic ground and blowing it up. Pick one of eight grounds, from meadow and alpine snow to Mars and the Moon, and one of ten shapes such as canyon, dunes or volcano, worn by simulated rivers. Then use 29 tools: bombs, meteors and a nuke that throw up dirt, turf and rocks; brushes that raise, dig and twist; fissures, faults, landslides and rain. Craters cut through soil, clay and bedrock, and debris stays where it lands. Runs on phones; like a crater simulator crossed with a terrain editor.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Overpass:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--paper:#fbfcf8;--ink:#17231c;--dim:#56635a;--line:#c9d1c8;--soil:#7a4a26;--flag:#d6127e;--edge:max(10px,env(safe-area-inset-bottom))}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#8fa6b8;color:var(--ink);font:500 15px/1.35 Overpass,system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid var(--flag);outline-offset:2px}
+button:disabled{opacity:.35;cursor:default}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="3D ground. Tap or drag to use the selected tool."></canvas>
+
+<style>
+#load{position:fixed;inset:0;z-index:9;background:linear-gradient(#a9c0cf 0 46%,#5d7a35 46% 48.5%,#3a281a 48.5% 60%,#9a6a3f 60% 74%,#8b8073 74%);display:grid;place-items:center;transition:opacity .6s}
+#load.gone{opacity:0;pointer-events:none}
+#load div{background:var(--paper);padding:20px 24px 22px;border-radius:14px;width:min(86vw,340px)}
+#load h1{font-size:32px;font-weight:800;line-height:1.05;margin:0 0 6px}#load p{margin:0 0 14px;color:var(--dim)}
+#load i{display:block;height:8px;border-radius:4px;background:var(--line);overflow:hidden}#bar{display:block;height:100%;width:0;background:var(--flag);transition:width .2s}
+</style>
+<div id="load"><div><h1>Terrain Destruction System</h1><p id="loadMsg">Laying down soil and bedrock…</p><i><b id="bar"></b></i></div></div>
+
+<style>
+#top{position:fixed;z-index:3;right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));display:flex;gap:6px}
+#top button{width:46px;height:46px;border-radius:12px;background:var(--paper);display:grid;place-items:center;box-shadow:0 1px 5px #0005}
+#top svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+#top [aria-pressed=true]:not(#snd),#top [aria-expanded=true]{background:var(--ink);color:var(--paper)}#snd[aria-pressed=false] .w{display:none}#snd[aria-pressed=true] .m{display:none}
+#say{position:fixed;z-index:2;left:50%;bottom:calc(var(--dock,210px) + var(--edge) + 10px);transform:translateX(-50%);width:max-content;max-width:min(92vw,520px);padding:8px 14px;border-radius:10px;background:var(--ink);color:var(--paper);text-align:center;opacity:0;transition:opacity .3s;pointer-events:none}#say.on{opacity:.94}
+#dock{position:fixed;z-index:3;left:50%;transform:translateX(-50%);bottom:var(--edge);width:min(calc(100% - 16px),860px);background:var(--paper);border-radius:16px;box-shadow:0 2px 14px #0006;padding:6px 0 8px}
+#tabs{display:grid;grid-template-columns:repeat(4,1fr);margin:0 10px;border-bottom:1px solid var(--line)}
+#tabs button{min-height:44px;font-weight:700;color:var(--dim);border-bottom:3px solid transparent;margin-bottom:-1px}#tabs [aria-selected=true]{color:var(--ink);border-color:var(--flag)}
+#tools{display:flex;gap:4px;overflow-x:auto;padding:8px 10px 4px;scrollbar-width:none;touch-action:pan-x;overscroll-behavior-x:contain}#tools::-webkit-scrollbar{display:none}
+#tools button{flex:none;width:84px;padding:6px 2px 6px;border-radius:10px;font-size:13px;line-height:1.15;display:flex;flex-direction:column;align-items:center;gap:5px}
+#tools svg{width:62px;height:34px;overflow:hidden;border-radius:4px;background:#dfe9ee}.g{fill:var(--soil)}.l{fill:none;stroke:#4d7a2c;stroke-width:2.4;stroke-linejoin:round}.x{fill:none;stroke:var(--ink);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#tools [aria-pressed=true]{background:var(--ink);color:var(--paper);font-weight:700}
+#grounds{display:flex;gap:6px;overflow-x:auto;padding:9px 10px 1px;scrollbar-width:none;touch-action:pan-x;overscroll-behavior-x:contain}#grounds::-webkit-scrollbar{display:none}#grounds button{flex:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px 0 7px;border-radius:22px;border:1px solid var(--line);font-size:14px;font-weight:700;white-space:nowrap}#grounds i{width:30px;height:30px;border-radius:50%}#grounds [aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+#work{position:fixed;z-index:3;left:50%;top:calc(max(10px,env(safe-area-inset-top)) + 60px);transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:9px 16px 9px 12px;border-radius:22px;background:var(--paper);font-weight:700;box-shadow:0 1px 6px #0005;white-space:nowrap}#work i{width:18px;height:18px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--flag);animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(1turn)}}
+#sl{display:grid;grid-template-columns:1fr 1fr;gap:0 18px;padding:2px 16px 0}
+label{display:grid;grid-template-columns:auto 1fr;font-size:14px;color:var(--dim)}label b{justify-self:end;color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums}
+input[type=range]{grid-column:1/-1;-webkit-appearance:none;appearance:none;width:100%;height:32px;margin:0;background:none;touch-action:none;cursor:pointer}
+input::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--line)}input::-moz-range-track{height:6px;border-radius:3px;background:var(--line)}
+input::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-10px;border-radius:50%;background:var(--flag);border:3px solid var(--paper);box-shadow:0 1px 4px #0007}input::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(--flag);border:3px solid var(--paper)}
+#sheet{position:fixed;z-index:4;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 54px);width:min(calc(100% - 20px),340px);max-height:calc(100% - 90px);overflow:auto;background:var(--paper);border-radius:16px;box-shadow:0 2px 18px #0007;padding:14px 16px 16px;touch-action:pan-y}
+#sheet h2{font-size:17px;font-weight:800;margin:0 0 8px}.row{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px}.row.one{grid-template-columns:1fr}#sheet button{min-height:44px;border-radius:10px;border:1px solid var(--line);font-weight:700;padding:0 8px}#sheet [aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}#sheet p{margin:-2px 0 10px;font-size:13px;color:var(--dim)}#sheet #close{width:100%;background:var(--flag);color:#fff;border:0}
+@media(max-height:480px){#dock{display:grid;grid-template-columns:86px 1fr 190px;align-items:center;padding:4px 0}#tabs{grid-template-columns:1fr;margin:0 0 0 6px;border:0}#grounds{padding:2px 4px 0}#grounds button{min-height:34px;padding:0 11px 0 5px;font-size:13px}#grounds i{width:24px;height:24px}#tabs button{min-height:29px;border:0;border-left:3px solid transparent;margin:0;text-align:left;padding-left:9px}#tools{padding:2px 4px}#tools button{padding:5px 2px}#sl{grid-template-columns:1fr;padding:0 12px 0 6px;font-size:13px}#sl input{height:28px}}
+@media(max-width:380px){#top button{width:42px}}
+</style>
+<div id="hud" hidden>
+  <div id="top">
+    <button id="look" aria-pressed="false" aria-label="Look around with one finger" title="Look around"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+    <button id="slow" aria-pressed="false" aria-label="Slow motion" title="Slow motion"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.6 2M9.5 2h5"/></svg></button>
+    <button id="undo" aria-label="Undo" title="Undo"><svg viewBox="0 0 24 24"><path d="M8 5 3.5 9.5 8 14M4 9.5h10a6 6 0 0 1 0 12H9"/></svg></button>
+    <button id="redo" aria-label="Redo" title="Redo"><svg viewBox="0 0 24 24"><path d="m16 5 4.5 4.5L16 14M20 9.5H10a6 6 0 0 0 0 12h5"/></svg></button>
+    <button id="snd" aria-pressed="true" aria-label="Sound on" title="Sound"><svg viewBox="0 0 24 24"><path d="M3 9.5v5h4l5 4.5V5L7 9.5Z"/><path class="w" d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.2a8 8 0 0 1 0 11.6"/><path class="m" d="m16 9.5 5 5m0-5-5 5"/></svg></button>
+    <button id="more" aria-expanded="false" aria-label="Ground, light and debris settings" title="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.3"/><circle cx="8.5" cy="17" r="2.3"/></svg></button>
+  </div>
+  <div id="work" hidden role="status"><i></i>Shaping the land</div>
+  <div id="say" role="status"></div>
+  <div id="sheet" hidden>
+    <h2>View</h2><label>Cross-section <b id="cutV"></b><input id="cut" type="range" min="0" max="100"></label><p>Slide left to slice the land open and see the layers under your craters.</p>
+    <label>Sun height <b id="sunV"></b><input id="sun" type="range" min="4" max="75"></label>
+    <label>Rocks and dirt clods <b id="debrisV"></b><input id="debris" type="range" min="0" max="100"></label>
+    <div class="row"><button id="grass" aria-pressed="true">Grass</button><button id="sweep">Clear rocks</button></div><div class="row one"><button id="reset">Restore the ground</button></div><button id="close">Done</button>
+  </div>
+  <div id="dock"><div id="tabs" role="tablist"></div><div id="mid"><div id="grounds" hidden></div><div id="tools"></div></div><div id="sl"><label><span id="sizeN">Size</span><b id="sizeV"></b><input id="size" type="range" min="0" max="100"></label><label><span id="powerN">Power</span><b id="powerV"></b><input id="power" type="range" min="0" max="100"></label></div></div>
+</div>
+<script>new ResizeObserver(e=>document.documentElement.style.setProperty('--dock',e[0].target.offsetHeight+'px')).observe(document.getElementById('dock'))</script>
+<script>addEventListener("error",e=>{const l=document.getElementById("load");if(l&&!l.hidden){document.getElementById("loadMsg").textContent="This could not start here: "+(e.message||"part of the page did not load. Reload to try again.")}},true)</script>
+<script>{ // a load that stands still says so
+  const box=document.getElementById("load"),msg=document.getElementById("loadMsg"),t0=Date.now();const id=setInterval(()=>{if(box.hidden||box.classList.contains("gone"))return clearInterval(id);const s=(Date.now()-(window.TDmoved||t0))/1000;let n=document.getElementById("loadWait");if(s<12){if(n)n.remove();return}if(!n){n=document.createElement("p");n.id="loadWait";msg.after(n)}if(s<45)n.textContent="Slower than usual, still working ("+Math.round(s)+" s on this step).";else if(!n.querySelector("button")){n.textContent="It seems to be stuck here. ";const b=document.createElement("button");b.textContent="Reload";b.style.cssText="min-height:44px;padding:0 18px;border-radius:10px;background:var(--paper);color:var(--ink);font-weight:700";b.onclick=()=>location.reload();n.append(b)}},1000)
+}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
